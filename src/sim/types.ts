@@ -198,6 +198,7 @@ export interface GameConfig {
   hostiles?: boolean
   extraRadars?: { id: string; typeId: string; site: string }[]
   mission?: string
+  tutorial?: boolean
   level?: number
 }
 

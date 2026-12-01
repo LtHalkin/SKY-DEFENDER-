@@ -42,6 +42,34 @@ class Store {
 
   lastMission: string | null = null
   pendingMission: string | null = null
+  tut: { i: number; entered: boolean; d: Record<string, any> } | null = null
+  tutRing: string | null = null
+  tutTick: (() => void) | null = null
+  homeMsg = ''
+  startTutorial() {
+    audio.unlock(); this.applyAudio(); audio.stopAll()
+    const cfg = defaultConfig({
+      mode: 'SANDBOX', scenarioId: 'QUICK', seed: 4242, startHour: 12, traffic: 0.5, weather: 'CLEAR', complexity: 0, incidents: false, intel: false, radarFaults: false, growth: false,
+      // a guaranteed fighter at Leeming for the practice intercept, on top of the player's own force
+      fleet: [...this.save.fleet, { id: 'TUTJET', typeId: 'F16', base: 'EGXE' }], batteries: this.save.batteries, extraRadars: this.save.radars, upgrades: this.save.upgrades, hostiles: false, tutorial: true, level: this.level,
+    })
+    const e = new SimEngine(cfg); e.warm(150)
+    e.st.flags.tutorial = true; e.st.flags.quick = true
+    this.engine = e; this.paused = true; this.speed = BASE_SPEED; this.sel = {}; this.pick = null; this.fx = []; this.popups = []; this.debrief = null
+    this.view = { lat: 55.0, lon: -2.8, rangeNm: 420 }
+    this.tut = { i: 0, entered: false, d: {} }
+    this.screen = 'GAME'; this.acc = 0; this.last = performance.now()
+    cancelAnimationFrame(this.raf); this.loop(this.last)
+    this.notify()
+  }
+  finishTutorial() {
+    const first = !this.save.tutorialDone
+    if (first) this.save.coins += 500
+    this.save.tutorialDone = true; this.save.tutorial = true; this.persist()
+    this.homeMsg = first ? 'Tutorial complete — +500 Skycoins. Head to the SHOP or start the CAMPAIGN.' : 'Tutorial complete.'
+    this.tut = null; this.tutRing = null; this.quit()
+  }
+  skipTutorial() { this.save.tutorial = true; this.persist(); this.tut = null; this.tutRing = null; this.quit() }
   startShift(missionId?: string) {
     audio.unlock(); this.applyAudio(); audio.stopAll()
     const lvl = this.level, r = Math.random
@@ -63,7 +91,7 @@ class Store {
     this.notify()
   }
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; audio.stopAll() }
-  quit() { this.stop(); this.engine = null; this.setScreen('HOME') }
+  quit() { this.stop(); this.engine = null; this.tut = null; this.tutRing = null; this.setScreen('HOME') }
   dispatch(cmd: Command): string | null { if (!this.engine) return null; const r = this.engine.dispatch(cmd); this.drain(); this.notify(); return r }
   setSpeed(mult: number) { this.speed = BASE_SPEED * mult; this.paused = false; this.notify() }
   togglePause() { this.paused = !this.paused; this.notify() }
@@ -75,10 +103,11 @@ class Store {
       this.acc += dtr * this.speed
       let n = Math.floor(this.acc); this.acc -= n; n = Math.min(n, 60)
       if (n > 0) this.engine!.step(n)
-      if (!st.cfg.mission && st.t - st.startT >= SHIFT_SEC && !st.ended) { st.ended = true; st.flags.result = 'COMPLETE' }
+      if (!st.cfg.mission && !st.cfg.tutorial && st.t - st.startT >= SHIFT_SEC && !st.ended) { st.ended = true; st.flags.result = 'COMPLETE' }
     }
     this.drain()
-    if (st.ended) this.finish()
+    if (this.tut) this.tutTick?.()
+    if (st.ended && !this.tut) this.finish()
     if (now - this.lastNotify > 200) { this.lastNotify = now; this.notify() }
   }
   drain() {

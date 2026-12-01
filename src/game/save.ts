@@ -8,7 +8,7 @@ export interface Save {
   fleet: Owned[]; batteries: OwnedBattery[]; radars: OwnedRadar[]; upgrades: Record<string, number>; campaign: Record<string, number>
   stats: { shifts: number; splashes: number; ids: number; emergencies: number; best: number; breaches: number; coinsEarned: number; bestGrade: string; complied: number }
   settings: { volume: number; voice: boolean; sfx: boolean; elevenKey: string; elevenOn: boolean; sweep: boolean; samRings: 'AUTO' | 'ALL' | 'OFF'; quality?: 'AUTO' | 'HIGH' | 'FAST' }
-  medals: string[]; tutorial: boolean; redeemed?: string[]; lastShift?: { grade: string; score: number; coins: number }
+  medals: string[]; tutorial: boolean; tutorialDone?: boolean; redeemed?: string[]; lastShift?: { grade: string; score: number; coins: number }
 }
 const KEY = 'sd.save.v2'
 let nid = Date.now() % 100000

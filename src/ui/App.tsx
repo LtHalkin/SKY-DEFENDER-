@@ -76,9 +76,10 @@ function Home() {
       <div className="logo">SKY DEFENDER</div>
       <div className="sub">UK AIR DEFENCE · 1998</div>
       <p className="lead">You run the radar. Find the unknowns, help aircraft in trouble, turn intruders away — and when a bandit refuses, shoot it down before it reaches its target.</p>
-      <div className="go-row"><button className="big-go" onClick={() => store.setScreen('CAMPAIGN')}>CAMPAIGN ▶<small>{Object.values(sv.campaign).reduce((a, b) => a + b, 0)} / {MISSIONS.length * 3} ★</small></button>
+      {store.homeMsg && <div className="home-msg">{store.homeMsg}</div>}
+      <div className="go-row">{!sv.tutorialDone && <button className="big-go tut" onClick={() => { store.homeMsg = ''; store.startTutorial() }}>NEW HERE? TUTORIAL ▶<small>learn the ropes · +500 ◆</small></button>}<button className="big-go" onClick={() => store.setScreen('CAMPAIGN')}>CAMPAIGN ▶<small>{Object.values(sv.campaign).reduce((a, b) => a + b, 0)} / {MISSIONS.length * 3} ★</small></button>
         <button className="big-go alt" onClick={() => store.startShift()}>FREE SHIFT {sv.stats.shifts + 1} ▶<small>random raids, endless progression</small></button></div>
-      {!sv.tutorial && <p className="dim">First shift: tips at the top of the screen walk you through it.</p>}
+      {sv.tutorialDone && <p className="dim"><button className="linkish" onClick={() => store.startTutorial()}>Replay the tutorial</button></p>}
     </div>
     <div className="cards">
       <div className="card"><small>{rankOf(lv.level).toUpperCase()}</small><b>LEVEL {lv.level}</b><div className="xp"><i style={{ width: `${(lv.into / lv.need) * 100}%` }} /></div><span className="dim">{lv.into} / {lv.need} XP</span></div>

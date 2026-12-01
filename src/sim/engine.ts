@@ -64,7 +64,7 @@ export class SimEngine {
     // scenario scripting starts once the picture has formed, so opening incidents are not wiped
     setupScenario(this.st)
     setupMission(this.st)
-    if (this.st.cfg.hostiles || this.st.cfg.mission) { startTankers(this.st); startCap(this.st) } }
+    if (this.st.cfg.hostiles || this.st.cfg.mission || this.st.cfg.tutorial) { startTankers(this.st); startCap(this.st) } }
 }
 
 export function dispatch(st: GameState, cmd: Command): string | null {

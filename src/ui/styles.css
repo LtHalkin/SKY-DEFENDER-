@@ -214,3 +214,20 @@ b.night { color:#9fb6ff; }
 .sg.mobile .sg-speed { grid-template-columns:repeat(2,1fr); }
 .sg.mobile .sg-panel { background:#04100a !important; }
 .auto-btn { border-color:#ffde59; color:#ffde59; padding:.5rem 1rem; margin:.4rem 0 .8rem; } .auto-btn:hover { background:#ffde59 !important; color:#111 !important; }
+
+/* ===== tutorial ===== */
+.tut-hl { position:fixed; z-index:60; pointer-events:none; border:3px solid #ffde59; box-shadow:0 0 14px rgba(255,222,89,.7); animation:tutpulse 1s ease-in-out infinite; }
+@keyframes tutpulse { 50% { box-shadow:0 0 28px rgba(255,222,89,1); transform:scale(1.04); } }
+.tut-card { position:absolute; left:50%; transform:translateX(-50%); bottom:4.4rem; z-index:55; width:min(40rem,94vw); background:rgba(14,12,2,.97); border:2px solid #ffde59; padding:.8rem 1rem; box-shadow:0 0 30px rgba(255,222,89,.25); }
+.tut-head { display:flex; gap:.8rem; align-items:baseline; margin-bottom:.3rem; } .tut-head span { color:#a89a4a; font-size:.65rem; letter-spacing:.12em; } .tut-head b { color:#ffde59; font-size:1.05rem; letter-spacing:.12em; }
+.tut-card p { font-size:.92rem; line-height:1.45; color:#fff8dc; margin:.3rem 0 .6rem; }
+.tut-btns { display:flex; justify-content:space-between; align-items:center; gap:.6rem; }
+.tut-next { border-color:#ffde59; color:#111; background:#ffde59; padding:.5rem 1.2rem; font-weight:bold; } .tut-next:hover { background:#fff1a8 !important; }
+.tut-skip { border-color:#6a5f2a; color:#a89a4a; background:transparent; }
+.tut-wait { color:#ffde59; font-size:.75rem; animation:fl 1.2s steps(2) infinite; }
+.tut-dots { display:flex; gap:.25rem; margin-top:.5rem; } .tut-dots i { flex:1; height:3px; background:#3a3418; } .tut-dots i.done { background:#a89a4a; } .tut-dots i.cur { background:#ffde59; }
+.sg.mobile .tut-card { bottom:auto; top:5.2rem; } 
+.go-row .big-go.tut { border-color:#ffde59; background:rgba(255,222,89,.12); box-shadow:0 0 20px rgba(255,222,89,.3); animation:none; } .go-row .big-go.tut small { color:#ffde59; }
+.home-msg { border:1px solid #ffde59; color:#ffde59; padding:.5rem .8rem; margin:.4rem 0; display:inline-block; background:rgba(255,222,89,.08); }
+.linkish { background:none; border:0; color:#a8c8b4; text-decoration:underline; padding:0; min-height:0; } .linkish:hover { background:none !important; color:#fff !important; }
+.sg.mobile .tut-card { padding:.5rem .7rem; } .sg.mobile .tut-card p { font-size:.78rem; line-height:1.35; margin:.2rem 0 .4rem; } .sg.mobile .tut-head b { font-size:.9rem; }

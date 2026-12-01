@@ -15,6 +15,7 @@ import { audio } from './audio'
 import { levelOf, rankOf } from '../game/save'
 import { hms } from './common'
 import { MISSION_MAP } from '../sim/campaign'
+import { STEPS, advance } from './tutorial'
 
 const LAND = (geo as any).land as number[][][]
 const COAST = (geo as any).coast as number[][][]
@@ -195,6 +196,14 @@ function draw(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number) 
     LQ.push({ pri: asel ? 0 : a.lowWarned ? 3 : fighter ? 4 : 7, lines: fighter || asel || zoomed ? [a.callsign, `F${Math.round((a.fuelKg / t.fuelCap) * 100)}%${t.missiles ? ' M' + a.missiles : ''}`] : [a.callsign], x, y, color: a.lowWarned && flash ? '#ffb000' : '#39ff7a', force: asel || (fighter && !!a.opId) })
     hits.push({ id: '', asset: a.id, x, y })
   }
+  // tutorial: pulse a ring around the aircraft the player should look at
+  if (store.tutRing) {
+    const tt = s.tracks[s.trackByEntity[store.tutRing]], ea = s.aircraft[store.tutRing]
+    const pp = tt && !tt.dropped ? tt : ea
+    if (pp) { const x = P.x(pp.lon), y = P.y(pp.lat), ph = (performance.now() % 1200) / 1200
+      ctx.strokeStyle = `rgba(255,222,89,${1 - ph})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, (16 + ph * 26) * k, 0, 7); ctx.stroke()
+      ctx.strokeStyle = '#ffde59'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 16 * k, 0, 7); ctx.stroke(); L.block(x, y, 20 * k) }
+  }
   // labels: most important first, lesser ones only where they fit
   for (const q of LQ.sort((a, b) => a.pri - b.pri)) L.place(q.lines, q.x, q.y, q.color, q.force, 12 * k)
   // missiles
@@ -246,7 +255,7 @@ export function Game() {
       const st2 = store.st; if (!st2) return
       const now = performance.now()
       if (wantDpr() !== dpr) resize()
-      const animating = store.fx.length > 0 || st2.missiles.length > 0 || store.save.settings.sweep
+      const animating = store.fx.length > 0 || st2.missiles.length > 0 || store.save.settings.sweep || !!store.tutRing
       const key = `${st2.tick}|${store.view.lat},${store.view.lon},${store.view.rangeNm}|${w}x${h}|${Math.floor(now / 400) % 2}|${store.sel.track}${store.sel.asset}${store.sel.battery}|${!!store.pick}|${store.fx.length}`
       const viewSettling = now - lastViewChange < 200
       if (!animating && !viewSettling && key === lastKey) return // nothing on screen changed
@@ -349,11 +358,11 @@ export function Game() {
         <div className="sg-box"><small>AIRSPACE HELD</small><b className={st.airspace > 60 ? 'g' : st.airspace > 30 ? 'o' : 'r'}>{st.airspace}%</b><i className="air" style={{ width: st.airspace + '%' }} /></div>
         {isNightAt(st) && <div className="sg-box opt"><small>CONDITIONS</small><b className="night">NIGHT</b></div>}
         <div className="sg-box opt"><small>SPLASHES / GRADE</small><b>{st.splashes} · {sc.grade}</b></div>
-        <div className="sg-ctl"><button onClick={() => store.togglePause()} className={paused ? 'on' : ''} title="Space">{paused ? '▶' : 'II'}</button>{[1, 2, 4].map((m) => <button key={m} className={!paused && speed === BASE_SPEED * m ? 'on' : ''} onClick={() => store.setSpeed(m)}>{m}x</button>)}
+        <div className="sg-ctl"><button onClick={() => store.togglePause()} className={paused ? 'on' : ''} title="Space">{paused ? '▶' : 'II'}</button>{[1, 2, 4].map((m) => <button data-tut={`speed${m}`} key={m} className={!paused && speed === BASE_SPEED * m ? 'on' : ''} onClick={() => store.setSpeed(m)}>{m}x</button>)}
           <button className="opt" title="Missile battery range rings" onClick={() => { const m = store.save.settings.samRings ?? 'AUTO'; store.save.settings.samRings = m === 'AUTO' ? 'ALL' : m === 'ALL' ? 'OFF' : 'AUTO'; store.persist(); store.notify() }}>RINGS: {store.save.settings.samRings ?? 'AUTO'}</button>
           <button onClick={() => setVoice(true)}>VOICE</button><button onClick={() => { if (confirm('End the shift now? You keep what you have earned.')) store.endWatch() }}>END</button></div>
       </div>
-      <div className="sg-hint">TIP: {hint}{store.pick ? '   ▶ CLICK THE MAP TO CHOOSE A POINT' : ''}</div>
+      {!store.tut && <div className="sg-hint">TIP: {hint}{store.pick ? '   ▶ CLICK THE MAP TO CHOOSE A POINT' : ''}</div>}
       {st.objectives.length > 0 && <div className={`sg-obj ${objOpen ? '' : 'closed'}`} onClick={() => setObjOpen(!objOpen)}>
         <div className="sg-ph">{mission ? mission.title : 'OBJECTIVES'} {objOpen ? '▾' : '▸'}</div>
         {objOpen && st.objectives.map((o) => <div key={o.id} className={o.done ? 'g' : o.failed ? 'r' : ''}>{o.done ? '✓' : o.failed ? '✗' : '○'} {o.text}{o.id && mission?.objectives.find((x) => x.id === o.id)?.kind === 'vipEscort' ? ` (${Math.floor(((st.flags.vipEscort as number) ?? 0) / 60)}/${Math.round((mission.objectives.find((x) => x.id === o.id)!.n ?? 600) / 60)} min)` : ''}</div>)}
@@ -362,7 +371,7 @@ export function Game() {
 
       <div className="sg-panel sg-contact"><div className="sg-ph">CONTACT DATA</div>
         {!tr && !asset && !bat && <div><b>NO AIRCRAFT SELECTED</b><p className="dim">Click any plane on the radar. Scroll to zoom, drag to move.</p>
-          <div className="legend"><p><i style={{ background: '#f2f2f2' }} />SAFE — normal flight</p><p><i style={{ background: '#ffe34d' }} />UNKNOWN — check it!</p><p><i style={{ background: '#c77dff' }} />SUSPICIOUS</p><p><i style={{ background: '#ff3b3b' }} />HOSTILE — weapons free</p><p><i style={{ background: '#ff9a2e' }} />EMERGENCY</p><p><i style={{ background: '#39ff7a' }} />YOUR AIRCRAFT</p><p><i style={{ background: '#4db8ff' }} />YOUR MISSILE BATTERIES</p></div>
+          <div className="legend" data-tut="legend"><p><i style={{ background: '#f2f2f2' }} />SAFE — normal flight</p><p><i style={{ background: '#ffe34d' }} />UNKNOWN — check it!</p><p><i style={{ background: '#c77dff' }} />SUSPICIOUS</p><p><i style={{ background: '#ff3b3b' }} />HOSTILE — weapons free</p><p><i style={{ background: '#ff9a2e' }} />EMERGENCY</p><p><i style={{ background: '#39ff7a' }} />YOUR AIRCRAFT</p><p><i style={{ background: '#4db8ff' }} />YOUR MISSILE BATTERIES</p></div>
           <p className="dim">Keys: C check · S safe · I send jet · W warn · X engage · Space pause · 1-3 speed</p></div>}
         {tr && tr.dropped && <div><h2 className="dim">CONTACT LOST</h2><p className="dim">{tr.log.some((l) => l.includes('Destroyed')) ? 'Target destroyed.' : 'This aircraft has landed, left the area or dropped off radar.'}</p></div>}
         {tr && !tr.dropped && <div>
@@ -373,13 +382,13 @@ export function Game() {
           {tr.checks.atc && <div className={tr.checks.atc.found ? 'ok' : 'amber'}>ATC: {tr.checks.atc.text}</div>}{tr.checks.registry && <div className={tr.checks.registry.ok ? 'ok' : 'alert'}>REGISTRY: {tr.checks.registry.text}</div>}{tr.vid && <div className="ok">PILOT SAW: {tr.vid.text}</div>}
           <div className="sg-sub">JET <select value={jet} onChange={(e) => setJet(e.target.value)}><option value="">AUTO (best available)</option>{avail.map((a) => <option key={a.id} value={a.id}>{a.callsign} · {ASSET_TYPES[a.typeId].short} · {a.ac ? 'AIRBORNE' : 'READY'} · M{a.missiles}</option>)}</select></div>
           <div className="sg-btns">
-            {!tr.hostile && <><button onClick={() => { store.dispatch({ c: 'atc', trackId: tr.id }); store.dispatch({ c: 'registry', trackId: tr.id }); audio.ui() }}>CHECK IT</button>
-              <button className="g" onClick={() => store.dispatch({ c: 'declare', trackId: tr.id, cat: 'IDENTIFIED' })}>MARK SAFE</button>
+            {!tr.hostile && <><button data-tut="check" onClick={() => { store.dispatch({ c: 'atc', trackId: tr.id }); store.dispatch({ c: 'registry', trackId: tr.id }); audio.ui() }}>CHECK IT</button>
+              <button data-tut="safe" className="g" onClick={() => store.dispatch({ c: 'declare', trackId: tr.id, cat: 'IDENTIFIED' })}>MARK SAFE</button>
               <button className="p" onClick={() => store.dispatch({ c: 'declare', trackId: tr.id, cat: 'SUSPICIOUS' })}>FLAG SUSPICIOUS</button></>}
-            <button onClick={() => order({ type: 'IDENTIFY', trackId: tr.id })}>SEND JET TO LOOK</button>
+            <button data-tut="sendjet" onClick={() => order({ type: 'IDENTIFY', trackId: tr.id })}>SEND JET TO LOOK</button>
             <button onClick={() => order({ type: 'SHADOW', trackId: tr.id })}>ESCORT / FOLLOW</button>
             <button className="o" disabled={!ent || !escortNear(st, ent)} title="Needs one of your jets alongside" onClick={() => say(store.dispatch({ c: 'warn', trackId: tr.id }))}>WARN / ORDER AWAY</button>
-            <button className="r" disabled={!tr.hostile} onClick={() => order({ type: 'ENGAGE', trackId: tr.id })}>ENGAGE WITH JET</button>
+            <button data-tut="engage" className="r" disabled={!tr.hostile} onClick={() => order({ type: 'ENGAGE', trackId: tr.id })}>ENGAGE WITH JET</button>
             {ent && samsInRange(st, ent).map((b) => <button key={b.id} className="r" disabled={!tr.hostile || b.missiles <= 0} onClick={() => say(store.dispatch({ c: 'samFire', batteryId: b.id, trackId: tr.id }))}>FIRE {b.name} ({b.missiles})</button>)}
           </div>
           {!tr.hostile && <p className="dim small">Weapons are tight: you can only fire at aircraft confirmed hostile — by a jet's visual ID, or after they refuse a warning.</p>}
@@ -389,7 +398,7 @@ export function Game() {
           <div className="kv"><span>STATUS</span><b>{asset.status}{asset.status === 'LAUNCHING' && asset.launchAt ? ` (${Math.ceil((asset.launchAt - st.t) / BASE_SPEED)}s)` : ''}</b></div><div className="kv"><span>TASK</span><b>{op ? `${opLabel(st, op)} · ${op.stages[op.stage]}` : 'NONE'}</b></div>
           <div className="kv"><span>FUEL</span><b>{Math.round((asset.fuelKg / t.fuelCap) * 100)}%</b></div>{t.missiles > 0 && <div className="kv"><span>MISSILES</span><b>{asset.missiles} / {asset.maxMissiles} (range {t.mRange} NM)</b></div>}
           <div className="kv"><span>SPEED</span><b>{asset.ac ? `${Math.round(asset.ac.gs)} KT FL${Math.round(asset.ac.alt / 100)}` : `max ${t.maxKt} KT`}</b></div><div className="kv"><span>HOME BASE</span><b>{st.airfields[asset.baseId]?.name}</b></div>
-          {t.role === 'FIGHTER' && <><div className="sg-sub">SPEED</div><div className="sg-speed">{(['AUTO', 'MAX', 'CRUISE', 'ECO'] as const).map((m) => <button key={m} className={(asset.speedMode ?? 'AUTO') === m ? 'on' : ''} onClick={() => store.dispatch({ c: 'speedMode', assetId: asset.id, mode: m })}><b>{m === 'MAX' ? 'MAX (BUSTER)' : m}</b><small>{m === 'AUTO' ? 'max to intercept, else cruise' : m === 'MAX' ? `${Math.round(t.maxKt * 0.95)} KT · burns fast` : m === 'ECO' ? `${Math.round(t.cruiseKt * 0.78)} KT · saves fuel` : `${t.cruiseKt} KT · normal`}</small></button>)}</div></>}
+          {t.role === 'FIGHTER' && <><div className="sg-sub">SPEED</div><div className="sg-speed" data-tut="speedmodes">{(['AUTO', 'MAX', 'CRUISE', 'ECO'] as const).map((m) => <button key={m} className={(asset.speedMode ?? 'AUTO') === m ? 'on' : ''} onClick={() => store.dispatch({ c: 'speedMode', assetId: asset.id, mode: m })}><b>{m === 'MAX' ? 'MAX (BUSTER)' : m}</b><small>{m === 'AUTO' ? 'max to intercept, else cruise' : m === 'MAX' ? `${Math.round(t.maxKt * 0.95)} KT · burns fast` : m === 'ECO' ? `${Math.round(t.cruiseKt * 0.78)} KT · saves fuel` : `${t.cruiseKt} KT · normal`}</small></button>)}</div></>}
           <div className="sg-btns">
             <button onClick={() => { store.pick = { kind: 'point', label: 'PATROL', cb: (p) => order({ type: 'PATROL', assetId: asset.id, point: p, durationMin: 40 }) }; store.notify() }}>PATROL A POINT…</button>
             <button disabled={!asset.ac} onClick={() => order({ type: 'PATROL', assetId: asset.id, point: { lat: asset.ac!.lat, lon: asset.ac!.lon }, radius: 8, durationMin: 30 })}>HOLD HERE</button>
@@ -415,7 +424,7 @@ export function Game() {
           {fighters.map((a) => <div key={a.id} className="sg-row" onClick={() => { store.sel = { asset: a.id }; if (a.ac) store.centreOn(a.ac); store.notify() }}><b className="g">{a.callsign}</b> · {ASSET_TYPES[a.typeId].short} · {a.status} · M{a.missiles}</div>)}
         </div>}
       </div>
-      <div className="sg-panel sg-sorties"><div className="sg-ph">SORTIES</div>
+      <div className="sg-panel sg-sorties" data-tut="sorties"><div className="sg-ph">SORTIES</div>
         {Object.values(st.assets).filter((a) => a.ac || a.status === 'LAUNCHING').map((a) => { const t = ASSET_TYPES[a.typeId]; const op = a.opId ? st.ops[a.opId] : undefined; return <div key={a.id} className="sg-row" onClick={() => { store.sel = { asset: a.id }; if (a.ac) store.centreOn(a.ac); store.notify() }}><b className="g">{a.callsign}</b> {t.short} // {op ? `${opLabel(st, op)} · ${op.stages[op.stage]}` : a.status} // <span className={a.fuelKg / t.fuelCap < 0.25 ? 'r' : a.fuelKg / t.fuelCap < 0.35 ? 'o' : ''}>F{Math.round((a.fuelKg / t.fuelCap) * 100)}%</span>{t.missiles ? ` M${a.missiles}` : ''}{t.role === 'FIGHTER' ? ` · ${a.speedMode ?? 'AUTO'}` : ''}</div> })}
         {!Object.values(st.assets).some((a) => a.ac || a.status === 'LAUNCHING') && <div className="dim">Nothing airborne. {fighters.filter((a) => a.status === 'READY').length} jets ready.</div>}</div>
       {last && <div className="sg-bar"><b>{last.from}:</b> {last.text}</div>}
@@ -431,19 +440,20 @@ export function Game() {
         <h3>{cp.kind === 'hostile' ? '! HOSTILE CONFIRMED' : cp.kind === 'refused' ? '! TARGET REFUSES TO COMPLY' : '✓ INTRUDER COMPLYING'}</h3>
         <p>{cp.kind === 'complied' ? `${label(st, ctr)} is turning away. Well done — no shots needed.` : `${cent?.typeName ?? 'The aircraft'}${cent?.raid ? ` is heading for ${cent.raid.name}` : ''}. Weapons are free on your authority.`}</p>
         <div className="sg-btns">{cp.kind !== 'complied' && cent && <>
-          <button className="r" onClick={() => { order({ type: 'ENGAGE', trackId: ctr.id }); dismiss(cp.id) }}>ENGAGE WITH JET</button>
+          <button data-tut="engage" className="r" onClick={() => { order({ type: 'ENGAGE', trackId: ctr.id }); dismiss(cp.id) }}>ENGAGE WITH JET</button>
           {samsInRange(st, cent).filter((b) => b.missiles > 0).slice(0, 2).map((b) => <button key={b.id} className="r" onClick={() => { say(store.dispatch({ c: 'samFire', batteryId: b.id, trackId: ctr.id })); dismiss(cp.id) }}>FIRE {b.name}</button>)}</>}
           <button onClick={() => { show(ctr); dismiss(cp.id) }}>SHOW ME</button><button onClick={() => dismiss(cp.id)}>{cp.kind === 'complied' ? 'OK' : 'KEEP ESCORTING'}</button></div></div>}
       {ipop && <div className={`sg-popup ${ipop.kind === 'HOSTILE' ? 'hot' : ipop.kind === 'EMERGENCY_7700' || ipop.kind === 'UNLAWFUL_7500' ? 'em' : ''}`}>
         <h3>! {ipop.title}</h3>
         <p>{ipop.kind === 'HOSTILE' ? 'Something fast with no transponder is inbound. Send a jet to identify it before it reaches its target.' : ipop.kind === 'EMERGENCY_7700' ? 'The aircraft is diverting to the nearest airport — alert it so the runway is cleared.' : ipop.kind === 'UNLAWFUL_7500' ? 'Alert the destination airport and send a jet to follow it.' : ipop.kind === 'COMMS_7600' ? 'Radio failure. It will continue to its destination — just keep an eye on it.' : `${ipop.needs.replace(/[?.]+$/, '')}. Check it, then decide: safe or suspicious?`}</p>
         <div className="sg-btns">
-          {ipop.kind === 'HOSTILE' && ptr && <button className="r" onClick={() => { order({ type: 'IDENTIFY', trackId: ptr.id }); store.dispatch({ c: 'ack', incidentId: ipop.id }); show(ptr) }}>SCRAMBLE JET</button>}
-          {(ipop.kind === 'EMERGENCY_7700' || ipop.kind === 'UNLAWFUL_7500') && <button className="o" onClick={() => { store.dispatch({ c: 'alertAirfield', incidentId: ipop.id }); if (ipop.kind === 'UNLAWFUL_7500' && ptr) order({ type: 'SHADOW', trackId: ptr.id }) }}>ALERT AIRPORT{ipop.kind === 'UNLAWFUL_7500' ? ' + SEND JET' : ''}</button>}
-          {!['EMERGENCY_7700', 'UNLAWFUL_7500', 'COMMS_7600', 'HOSTILE'].includes(ipop.kind) && ptr && <button onClick={() => { store.dispatch({ c: 'atc', trackId: ptr.id }); store.dispatch({ c: 'registry', trackId: ptr.id }); store.dispatch({ c: 'ack', incidentId: ipop.id }); show(ptr) }}>CHECK IT</button>}
+          {ipop.kind === 'HOSTILE' && ptr && <button data-tut="scramble" className="r" onClick={() => { order({ type: 'IDENTIFY', trackId: ptr.id }); store.dispatch({ c: 'ack', incidentId: ipop.id }); show(ptr) }}>SCRAMBLE JET</button>}
+          {(ipop.kind === 'EMERGENCY_7700' || ipop.kind === 'UNLAWFUL_7500') && <button data-tut="alert" className="o" onClick={() => { store.dispatch({ c: 'alertAirfield', incidentId: ipop.id }); if (ipop.kind === 'UNLAWFUL_7500' && ptr) order({ type: 'SHADOW', trackId: ptr.id }) }}>ALERT AIRPORT{ipop.kind === 'UNLAWFUL_7500' ? ' + SEND JET' : ''}</button>}
+          {!['EMERGENCY_7700', 'UNLAWFUL_7500', 'COMMS_7600', 'HOSTILE'].includes(ipop.kind) && ptr && <button data-tut="check" onClick={() => { store.dispatch({ c: 'atc', trackId: ptr.id }); store.dispatch({ c: 'registry', trackId: ptr.id }); store.dispatch({ c: 'ack', incidentId: ipop.id }); show(ptr) }}>CHECK IT</button>}
           <button onClick={() => show(ptr)}>SHOW ME</button>
           <button onClick={() => { if (ipop.kind === 'EMERGENCY_7700' || ipop.kind === 'UNLAWFUL_7500') store.dispatch({ c: 'alertAirfield', incidentId: ipop.id }); store.dispatch({ c: 'ack', incidentId: ipop.id }); dismiss(ipop.id) }}>GOT IT</button></div></div>}
       {voice && <VoiceSetup onClose={() => setVoice(false)} />}
+      {store.tut && <Coach />}
     </div>
   )
 }
@@ -475,4 +485,43 @@ export function useIsMobile() {
   const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
   useEffect(() => { const mq = window.matchMedia(q); const f = () => setM(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f) }, [])
   return m
+}
+
+/** Tutorial coach card + a pulsing outline around the control the player should use. */
+function Coach() {
+  const st = useStore((s) => s.st)!
+  const t = store.tut!
+  const step = STEPS[t.i]
+  const [box, setBox] = useState<DOMRect | null>(null)
+  useEffect(() => {
+    let raf = 0
+    const f = () => {
+      raf = requestAnimationFrame(f)
+      let r: DOMRect | null = null
+      const s2 = store.st, ring = store.tutRing
+      const selIsTarget = !ring || (!!s2 && !!store.sel.track && s2.tracks[store.sel.track]?.entityId === ring)
+      for (const id of step.target ?? []) {
+        for (const el of Array.from(document.querySelectorAll(`[data-tut="${id}"]`)) as HTMLElement[]) {
+          if (el.offsetParent === null) continue
+          if (el.closest('.sg-contact') && !selIsTarget) continue // contact-panel buttons act on the selected plane: only point at them when it is the right one
+          r = el.getBoundingClientRect(); break
+        }
+        if (r) break
+      }
+      setBox((b) => (!r && !b) || (r && b && r.x === b.x && r.y === b.y && r.width === b.width && r.height === b.height) ? b : r)
+    }
+    raf = requestAnimationFrame(f); return () => cancelAnimationFrame(raf)
+  }, [step])
+  return <>
+    {box && <div className="tut-hl" style={{ left: box.x - 6, top: box.y - 6, width: box.width + 12, height: box.height + 12 }} />}
+    <div className="tut-card">
+      <div className="tut-head"><span>TUTORIAL {t.i + 1}/{STEPS.length}</span><b>{step.title}</b></div>
+      <p>{step.text(st, t.d)}</p>
+      <div className="tut-btns">
+        <button className="tut-skip" onClick={() => { if (confirm('Skip the tutorial? You can replay it from the home screen.')) store.skipTutorial() }}>SKIP TUTORIAL</button>
+        {step.next ? <button className="tut-next" onClick={() => { audio.ui(); advance() }}>{t.i === STEPS.length - 1 ? 'FINISH (+500 ◆)' : 'NEXT ▶'}</button> : <span className="tut-wait">waiting for you…</span>}
+      </div>
+      <div className="tut-dots">{STEPS.map((_, i) => <i key={i} className={i < t.i ? 'done' : i === t.i ? 'cur' : ''} />)}</div>
+    </div>
+  </>
 }
